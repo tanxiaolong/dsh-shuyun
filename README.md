@@ -12,6 +12,12 @@
 - 0.1.x 叫 `yunshu-watch`，0.2.0 起改名叫 `shuyun`，0.3.5 起统一成 `dsh-shuyun`（跟随生态惯例）：模块 id、HTTP 路由（`/api/yunshu-watch/state` → `/api/shuyun/state`）、状态目录、SwiftBar 脚本名一并改成 `shuyun`。
 - 升级路径：旧版本会在 `~/Library/Application Support/yunshu-watch/` 留一个状态目录、在 SwiftBar 里留一个 `yunshu-watch.2s.sh`。新版本启动时会**自动删掉旧脚本**（避免菜单栏挂着两个条目），旧目录可以手动删除。
 
+## 0.3.6：采样失败不再能拖垮宿主
+
+`/bin/ps` 采样原来是「建子进程 → 监听 `error` 事件」，但 `spawn` 在极端情况下会**同步抛出**（例如进程 fd 打满时返回 `EBADF`），这个异常在 Promise executor 里逃逸成未捕获拒绝。DSH 会把任何未捕获拒绝当成致命加载失败直接退出，所以一个只读的观察工具能把整个应用带下去。
+
+现在：`spawn` 包在 try/catch 里（同步抛出也会被接住），失败记进 `state.processSampleError` 并在 5 秒后的下一轮自动重试；三个定时器都补了 `.catch(() => {})`。采样失败只影响一次读数，不再影响宿主进程。
+
 ## 两块显示面（SwiftBar 是可选的）
 
 插件有两条互不依赖的显示通道：

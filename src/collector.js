@@ -193,6 +193,7 @@ export class YunshuCollector {
       frontmost: null,
       processes: [],
       processesAt: 0,
+      processSampleError: null,
       tcc: 'starting',
       tccReason: '',
       agentLogAt: 0,
@@ -263,9 +264,9 @@ export class YunshuCollector {
   start() {
     this.startTccStream()
     void this.seed().then(() => this.tick()).catch(() => {})
-    this.timer = setInterval(() => { void this.tick() }, this.intervalMs)
-    void this.sampleProcesses()
-    this.processTimer = setInterval(() => { void this.sampleProcesses() }, 5000)
+    this.timer = setInterval(() => { void this.tick().catch(() => {}) }, this.intervalMs)
+    void this.sampleProcesses().catch(() => {})
+    this.processTimer = setInterval(() => { void this.sampleProcesses().catch(() => {}) }, 5000)
   }
 
   async stop() {
@@ -545,14 +546,29 @@ export class YunshuCollector {
   /** 云枢的守护进程还活着吗？顺便看看远程协助服务在不在。 */
   async sampleProcesses() {
     if (this.stopped) return
-    const list = await new Promise(resolve => {
-      const child = spawn('/bin/ps', ['-axo', 'pid=,comm='], { stdio: ['ignore', 'pipe', 'ignore'] })
-      let out = ''
-      child.stdout.setEncoding('utf8')
-      child.stdout.on('data', chunk => { out += chunk })
-      child.on('error', () => resolve([]))
-      child.on('close', () => resolve(out.split('\n')))
-    })
+    let list
+    try {
+      list = await new Promise((resolve, reject) => {
+        let child
+        try {
+          child = spawn('/bin/ps', ['-axo', 'pid=,comm='], { stdio: ['ignore', 'pipe', 'ignore'] })
+        } catch (err) {
+          reject(err)
+          return
+        }
+        let out = ''
+        child.stdout.setEncoding('utf8')
+        child.stdout.on('data', chunk => { out += chunk })
+        child.on('error', reject)
+        child.on('close', () => resolve(out.split('\n')))
+      })
+    } catch (err) {
+      /* 采样失败绝不能变成未捕获异常：DSH 会把 unhandledRejection 当 fatal load failure 直接退出。
+         记下原因，下一轮（5 秒后）自动重试。 */
+      this.state.processSampleError = { code: err?.code ?? null, syscall: err?.syscall ?? null, at: Date.now() }
+      this.state.processesAt = Date.now()
+      return
+    }
     const found = []
     for (const line of list) {
       const match = /^\s*(\d+)\s+(.+)$/.exec(line)
