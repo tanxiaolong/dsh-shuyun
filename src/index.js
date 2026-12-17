@@ -9,7 +9,7 @@ import { YunshuCollector } from './collector.js'
 import { ensureSwiftBarPlugin, publish } from './menubar.js'
 
 export const name = 'shuyun'
-export const inject = ['webServer', 'connection']
+export const inject = ['webServer']
 
 const STATE_PATH = '/api/shuyun/state'
 
@@ -45,10 +45,9 @@ export function apply(ctx) {
   ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: STATE_PATH,
+    // 和 Desktop 其他本机接口一样，只接受已认证的浏览器会话。
+    auth: 'required',
     handler: (req, res) => {
-      // 和 Desktop 其他本机接口一样，只接受已认证的浏览器会话。
-      const rejection = ctx.connection?.requestRejection?.(req)
-      if (rejection !== undefined) return json(res, rejection || 403, { ok: false, error: 'authentication required' })
       try {
         return json(res, 200, collector.snapshot())
       } catch (error) {

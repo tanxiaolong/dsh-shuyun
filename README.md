@@ -18,6 +18,10 @@
 
 现在：`spawn` 包在 try/catch 里（同步抛出也会被接住），失败记进 `state.processSampleError` 并在 5 秒后的下一轮自动重试；三个定时器都补了 `.catch(() => {})`。采样失败只影响一次读数，不再影响宿主进程。
 
+## 0.3.7：适配 DSH 鉴权变化
+
+DSH 0.2.2-rc.3 起移除了 `connection.requestRejection`（见升级指南 v0.2.2-rc.2/connection-page-peer），`/api/shuyun/state` 路由改为在 `webServer.register` 时显式声明 `auth: 'required'`，由 Host 在进入 handler 之前完成鉴权；插件不再注入 `connection`。SwiftBar 菜单栏读取的是本地状态文件、不走 HTTP，不受影响。
+
 ## 两块显示面（SwiftBar 是可选的）
 
 插件有两条互不依赖的显示通道：
@@ -70,8 +74,8 @@ dsh plugin add dsh-shuyun
 | # | 前提 | 不满足会怎样 |
 | --- | --- | --- |
 | 1 | **macOS**（Intel / Apple Silicon 都行） | 代码硬依赖 `/usr/bin/log`、`/bin/ps -axo`、`stat -f` 和 macOS TCC 子系统；`package.json` 已声明 `os: darwin`，其它平台装不上 |
-| 2 | **DSH Desktop，或带 web 服务的 `dsh web`** | 插件注入 `webServer` + `connection`；headless / ACP / SDK 这类没有 web 层的 profile 里不会激活 |
-| 3 | **DSH 核心 `>=0.2.2-alpha.2 <0.3.0`** | 写在 `dsh.engines` 里，不满足会被安装门禁拦下 |
+| 2 | **DSH Desktop，或带 web 服务的 `dsh web`** | 插件注入 `webServer`；headless / ACP / SDK 这类没有 web 层的 profile 里不会激活 |
+| 3 | **DSH 核心 `>=0.2.2-rc.3 <0.3.0`** | 写在 `dsh.engines` 里，不满足会被安装门禁拦下 |
 | 4 | **这台 Mac 已安装云枢（Yunshu / 鹰云 SASE）客户端并在运行** | 数据全部来自云枢自己的日志与进程；没有云枢 = 一个空面板 |
 | 5 | **当前用户能读云枢日志目录** | 企业默认 644 可读；若 IT 收紧权限，面板会显示「云枢日志缺失」 |
 
